@@ -2,3 +2,9 @@ __pycache__/
 *.py[cod]
 *.sqlite3
 *.sqlite3-*
+
+# Local secrets and environments (never commit)
+.env
+.venv/
+# Local check output
+retrieval_live_check.txt
