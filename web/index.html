@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FestivalFit · 观影计划</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header><a href="/">FestivalFit</a><span>新加坡 · 离线联调</span><button id="new">新对话</button></header>
+  <main>
+    <section class="intro"><h1>把想看的电影排进一天</h1><p>选择观影日期，或添加你想优先满足的条件。当前场次、通勤和验证结果来自固定演示样例。</p></section>
+    <div class="layout">
+      <section class="panel config">
+        <h2>观影条件</h2>
+        <form id="config">
+          <div class="fields">
+            <label>开始日期 <span>必填</span><input type="date" name="date_start" required></label>
+            <label>结束日期 <span>可选</span><input type="date" name="date_end"></label>
+            <label>最早开场<input type="time" name="earliest_start"></label>
+            <label>最晚散场<input type="time" name="latest_end"></label>
+            <label>电影票总预算（S$）<input type="number" name="budget" min="0" step="0.01" placeholder="不限"></label>
+            <label>观影数量<input type="number" name="film_count" min="1" step="1" placeholder="自动"></label>
+            <label>交通方式<select name="transport"><option value="auto">自动</option><option value="walk">步行</option><option value="transit">公共交通</option><option value="taxi">出租车 / 网约车</option></select></label>
+            <label>跨影院缓冲（分钟）<input type="number" name="buffer_minutes" min="0" step="1" placeholder="由规划模块决定"></label>
+          </div>
+          <fieldset><legend>电影类型</legend>
+            <div class="genres">
+              <label><input type="checkbox" name="genres" value="悬疑">悬疑</label><label><input type="checkbox" name="genres" value="剧情">剧情</label><label><input type="checkbox" name="genres" value="喜剧">喜剧</label><label><input type="checkbox" name="genres" value="恐怖">恐怖</label><label><input type="checkbox" name="genres" value="动作">动作</label><label><input type="checkbox" name="genres" value="科幻">科幻</label>
+            </div>
+            <label class="inline"><input type="checkbox" name="genre_only">只看所选类型</label>
+          </fieldset>
+          <details><summary>更多要求</summary>
+            <label>必看片名（用逗号分隔）<input name="required_titles"></label>
+            <label>补充说明<textarea name="notes" rows="2"></textarea></label>
+          </details>
+          <div class="actions"><button class="primary" id="start">开始规划</button><button type="reset">重置</button></div>
+        </form>
+      </section>
+      <section class="panel work">
+        <div class="row"><h2>对话与方案</h2><button id="cancel" hidden>取消任务</button></div>
+        <p id="error" role="alert" hidden></p>
+        <div id="activity" aria-live="polite"></div>
+        <div id="history"></div>
+        <form id="feedback" hidden>
+          <p id="reference"></p>
+          <label>继续调整<textarea name="text" rows="2" required placeholder="例如：预算改成 S$30，或选择一个方案后说「第二部换一部」"></textarea></label>
+          <button class="primary">发送</button>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
