@@ -28,6 +28,8 @@ service = Orchestrator(Store("festivalfit.sqlite3"), retrieval, planning,
 
 ## 检索接口
 
+真实模式根据用户日期和条件在线搜索影院场次，优先从影院官网查证。可先评估 [Shaw Theatres 排片页](https://shaw.sg/Showtimes)和 [Filmhouse 影片列表](https://filmhouse.sg/films/)。项目没有预先存储的真实影片或场次数据库；本地固定样例用于离线联调。请返回原始链接、查询时间及实际覆盖范围。
+
 调用 `retrieve(context, *, previous, needs)`。首次调用 `previous` 和 `needs` 为 `None`。补查返回合并后的完整数据快照，保留旧有场次及已查路线，并更新版本。最小示例：
 
 ```json
