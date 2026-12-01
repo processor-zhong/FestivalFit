@@ -39,7 +39,7 @@ class PlanningTests(unittest.TestCase):
 
         self.assertGreater(len(data["screenings"]), 0)
         self.assertEqual(result["status"], "NO_PLAN_FOUND")
-        self.assertIn("规划逻辑尚未实现", result["message"])
+        self.assertIn("尚未接入最终校验", result["message"])
         self.assertTrue(messages)
 
     def test_empty_data_does_not_claim_infeasible(self):

@@ -1,16 +1,17 @@
 """成员 C：观影规划与重排模块。"""
 
+from .planning_helpers import filter_screenings, build_combinations
+
 
 class FestivalPlanning:
     def __init__(self, validator=None):
-        # 后续接入成员 D 的真实校验器。
         self.validator = validator
 
     def plan(self, context, data, *, progress):
-        """接收协调模块的需求和检索数据，返回规划结果。"""
-        progress("规划模块已收到需求和场次数据。")
-
+        request = context.request
         screenings = data.get("screenings", {})
+
+        progress("规划模块已收到需求和场次数据。")
 
         if not screenings:
             return {
@@ -18,10 +19,36 @@ class FestivalPlanning:
                 "message": "当前数据中没有可用于规划的场次。",
             }
 
+        filtered = filter_screenings(request, screenings)
+
+        progress(
+            f"筛选完成：{len(filtered['candidates'])} 个候选场次，"
+            f"{len(filtered['excluded'])} 个已排除，"
+            f"{len(filtered['incomplete'])} 个数据不足。"
+        )
+
+        combinations = build_combinations(
+            request,
+            filtered["candidates"],
+            feedback=context.feedback,
+            rejected_plans=context.rejected_plans,
+        )
+
+        progress(f"已生成 {len(combinations)} 个初步候选组合。")
+
+        if not combinations:
+            return {
+                "status": "NO_PLAN_FOUND",
+                "message": (
+                    "当前完整字段的候选中未找到满足初步条件的组合；"
+                    "这不代表已经证明无解。"
+                ),
+            }
+
         return {
             "status": "NO_PLAN_FOUND",
             "message": (
-                f"成员 C 的接口已接通，收到 {len(screenings)} 个场次；"
-                "规划逻辑尚未实现。"
+                f"已生成 {len(combinations)} 个初步候选组合，"
+                "尚未接入最终校验，不能交付为有效方案。"
             ),
         }
