@@ -151,3 +151,31 @@ def build_combinations(request, candidates, *, feedback=None,
         })
 
     return results
+def rank_combinations(request, combinations, screenings,
+                      previous_plan=None):
+    """按保留旧场次、类型偏好、总价排序，不代替最终校验。"""
+    old_ids = set(
+        (previous_plan or {}).get("screening_ids", [])
+    )
+    preferred_genres = set(request.get("genres", []))
+
+    def sort_key(plan):
+        ids = plan["screening_ids"]
+
+        # 原计划中有多少场次没有保留下来。
+        replacements = len(old_ids - set(ids))
+
+        # 匹配偏好类型的场次数，越多越优先。
+        genre_matches = sum(
+            screenings[sid].get("genre") in preferred_genres
+            for sid in ids
+        )
+
+        return (
+            replacements,
+            -genre_matches,
+            plan["total_price_cents"],
+            tuple(ids),
+        )
+
+    return sorted(combinations, key=sort_key)

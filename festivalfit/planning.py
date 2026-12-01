@@ -1,6 +1,10 @@
 """成员 C：观影规划与重排模块。"""
 
-from .planning_helpers import filter_screenings, build_combinations
+from .planning_helpers import (
+    filter_screenings,
+    build_combinations,
+    rank_combinations,
+)
 
 
 class FestivalPlanning:
@@ -35,6 +39,15 @@ class FestivalPlanning:
         )
 
         progress(f"已生成 {len(combinations)} 个初步候选组合。")
+
+        combinations = rank_combinations(
+            request,
+            combinations,
+            filtered["candidates"],
+            previous_plan=context.previous_plan,
+        )
+
+        progress("候选组合已按保留原场次、类型偏好和总价排序。")
 
         if not combinations:
             return {
