@@ -5,6 +5,7 @@ from .planning_helpers import (
     build_combinations,
     rank_combinations,
 )
+from .planning_routes import collect_route_needs
 
 
 class FestivalPlanning:
@@ -40,6 +41,15 @@ class FestivalPlanning:
 
         progress(f"已生成 {len(combinations)} 个初步候选组合。")
 
+        if not combinations:
+            return {
+                "status": "NO_PLAN_FOUND",
+                "message": (
+                    "当前完整字段的候选中未找到满足初步条件的组合；"
+                    "这不代表已经证明无解。"
+                ),
+            }
+
         combinations = rank_combinations(
             request,
             combinations,
@@ -49,13 +59,19 @@ class FestivalPlanning:
 
         progress("候选组合已按保留原场次、类型偏好和总价排序。")
 
-        if not combinations:
+        needs = collect_route_needs(
+            request,
+            combinations,
+            data,
+        )
+
+        if needs:
+            progress(f"发现 {len(needs)} 条需要补查的跨影院路线。")
+
             return {
-                "status": "NO_PLAN_FOUND",
-                "message": (
-                    "当前完整字段的候选中未找到满足初步条件的组合；"
-                    "这不代表已经证明无解。"
-                ),
+                "status": "NEED_INFORMATION",
+                "needs": needs,
+                "message": "需要补查跨影院路线后继续规划。",
             }
 
         return {

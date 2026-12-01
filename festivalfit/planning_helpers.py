@@ -75,9 +75,14 @@ def filter_screenings(request, screenings):
             reasons.append("单场票价已超过总预算")
 
         # availability 的具体枚举仍需与 B、D 统一。
+        availability_code = film.get("availability_code")
         availability = film.get("availability")
-        if availability in ("sold_out", "售罄", "已售罄"):
-            reasons.append("场次已售罄")
+
+        if (
+            availability_code == "sold_out"
+            or availability in ("sold_out", "??", "???")
+        ):
+            reasons.append("?????")
 
         if reasons:
             excluded[screening_id] = reasons
