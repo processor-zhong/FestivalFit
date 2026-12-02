@@ -154,6 +154,30 @@ function render() {
   details.open = true;
   details.append(element("summary", "本轮活动"), ...run.events.map((e) => element("div", e.message)));
   $("activity").append(element("strong", run.events.at(-1)?.message), details);
+  if (run.retrieval) {
+    const retrieved = run.retrieval;
+    const listing = element("details");
+    listing.open = !run.plans.length;
+    listing.append(element("summary", "官网在线检索记录 · " + retrieved.total_count + " 个场次"));
+    listing.append(element("p", retrieved.scope, "muted"));
+    if (retrieved.queried_at) listing.append(element("p", "查询时间：" + new Date(retrieved.queried_at).toLocaleString(), "muted"));
+    for (const film of retrieved.screenings) {
+      const row = element("div", undefined, "result");
+      row.append(element("strong", film.title));
+      row.append(element("p", [film.date, film.start + "–" + film.end,
+        Number.isInteger(film.price_cents) ? money(film.price_cents) : "票价未确认",
+        film.availability, film.end_time_basis].filter(Boolean).join(" · "), "muted"));
+      const url = safeUrl(film.booking_url || film.source_url);
+      if (url) {
+        const link = element("a", "查看官网场次");
+        link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer";
+        row.append(link);
+      }
+      for (const note of film.verification_notes || []) row.append(element("p", note, "muted"));
+      listing.append(row);
+    }
+    $("activity").append(listing);
+  }
   if (run.state === "WAITING_FOR_USER") {
     const form = element("form", undefined, "question");
     const input = element("input");
@@ -224,11 +248,16 @@ async function act(event, fn) {
 }
 function renderAgentInput() {
   let form = $("agent-input");
-  const enabled = snapshot.mode === "gemini-offline";
+  const enabled = ["gemini-offline", "gemini-live"].includes(snapshot.mode);
+  const live = snapshot.mode === "gemini-live";
+  if (enabled) {
+    document.querySelector("header span").textContent = live ? "新加坡 · Filmhouse 在线查询" : "新加坡 · 离线联调";
+    document.querySelector(".intro p").textContent = live
+      ? "Gemini 调用 Filmhouse 官网查询；仅覆盖 Golden Mile Tower。票价按普通 Standard 票，不含另收在线交易费；库存是查询时状态，未锁座。"
+      : "Gemini 理解自然语言并调用规划工具；当前电影场次与路线仍为离线样例。";
+  }
   if (form) { form.hidden = !enabled; return; }
   if (!enabled) return;
-  document.querySelector(".intro p").textContent =
-    "Gemini 理解自然语言并调用规划工具；当前电影场次与路线仍为离线样例。模型处理时请稍候。";
   form = element("form");
   form.id = "agent-input";
   const label = element("label", "用自然语言开始规划或修改条件");
@@ -236,7 +265,8 @@ function renderAgentInput() {
   input.rows = 3;
   input.required = true;
   input.maxLength = 6000;
-  input.placeholder = "例如：2026年12月5日看两部，40新元内，必看黑球，偏好悬疑。";
+  input.placeholder = live ? "例如：2026年12月5日看两部电影，票价总预算50新元。请使用官网片名。"
+    : "例如：2026年12月5日看两部，40新元内，必看黑球，偏好悬疑。";
   label.append(input);
   const button = element("button", "发送给 Gemini", "primary");
   const status = element("p", "", "muted");

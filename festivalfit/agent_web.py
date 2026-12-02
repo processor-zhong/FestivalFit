@@ -120,7 +120,12 @@ async def _agent_decision(text, snapshot, plan_id):
     agent = Agent(
         name="festivalfit_web",
         model=os.environ["GEMINI_MODEL"],
-        instruction=INSTRUCTION,
+        instruction=(INSTRUCTION.replace(
+            "当前场次和路线都是离线固定样例，不是实时数据。",
+            "当前是Filmhouse官网在线检索，仅覆盖Golden Mile Tower。不要使用离线影片样例。"
+            "片名使用来源原名，不能擅自将中文片名替换成另一部影片；没有精确匹配时说明。"
+            "实时表示查询时网页所示信息，不保证库存或到场时长。")
+            if snapshot.get("mode") == "gemini-live" else INSTRUCTION),
         tools=[start_planning, revise_plan, ask_user],
         generate_content_config=types.GenerateContentConfig(
             temperature=0, max_output_tokens=1800,
@@ -157,6 +162,33 @@ class AgentOrchestrator(Orchestrator):
     def __init__(self, *args, decision=agent_decision, **kwargs):
         super().__init__(*args, **kwargs)
         self.decision = decision
+
+    def _adapter(self, session, run, state, label, function):
+        result = super()._adapter(session, run, state, label, function)
+        if self.mode != "gemini-live":
+            return result
+        with self.changed:
+            self._active(run)
+            if state == "RETRIEVING" and isinstance(result, dict) and "screenings" in result:
+                records = result["screenings"]
+                run["retrieval"] = {
+                    "scope": result.get("scope"), "queried_at": result.get("queried_at"),
+                    "coverage": result.get("coverage"), "warnings": result.get("warnings", []),
+                    "screenings": list(records.values())[:40],
+                    "total_count": len(records),
+                }
+                self._event(session, run, state,
+                    f"Filmhouse 在线检索返回 {len(records)} 个筛选后场次；票价和库存未知时不作为已验证方案。")
+            elif state == "PLANNING" and isinstance(result, dict):
+                retrieved = run.get("retrieval", {})
+                if result.get("status") == "PLAN_READY":
+                    for plan in result.get("plans", []):
+                        plan["source_scope"] = retrieved.get("scope")
+                        plan["queried_at"] = retrieved.get("queried_at")
+                elif result.get("status") == "NO_PLAN_FOUND":
+                    result["message"] = (result.get("message", "当前没有已验证方案。")
+                        + " 已公布场次及其来源见下方在线检索记录；未知价格、库存不会当作通过。")
+        return result
 
     def message(self, session_id, text, plan_id=None):
         if not isinstance(text, str) or not 0 < len(text.strip()) <= 6000:
@@ -218,14 +250,21 @@ def main():
         raise SystemExit("请在本地.env中配置GOOGLE_API_KEY和GEMINI_MODEL。")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--db", default="festivalfit-agent.sqlite3")
+    parser.add_argument("--db")
+    parser.add_argument("--live", action="store_true", help="读取Filmhouse官网，不使用固定场次或路线")
     args = parser.parse_args()
-    store = Store(args.db)
-    service = AgentOrchestrator(store, FestivalRetrieval(), FestivalPlanning(),
-                                mode="gemini-offline")
+    if args.live:
+        from .retrieval.filmhouse import FilmhouseSource
+        retrieval = FestivalRetrieval(sources=[FilmhouseSource(max_bookings=12)], routes=[])
+    else:
+        retrieval = FestivalRetrieval()
+    mode = "gemini-live" if args.live else "gemini-offline"
+    store = Store(args.db or ("festivalfit-live.sqlite3" if args.live else "festivalfit-agent.sqlite3"))
+    service = AgentOrchestrator(store, retrieval, FestivalPlanning(), mode=mode,
+                               timeout=90 if args.live else 10, retries=0 if args.live else 1)
     try:
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(service)) as server:
-            print(f"Gemini + 离线数据：http://127.0.0.1:{args.port}", flush=True)
+            print(f"Gemini + {'Filmhouse在线数据' if args.live else '离线数据'}：http://127.0.0.1:{args.port}", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass
