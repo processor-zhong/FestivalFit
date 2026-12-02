@@ -133,6 +133,7 @@ function renderReference() {
   }
 }
 function render() {
+  renderAgentInput();
   const run = snapshot.runs.at(-1);
   $("activity").replaceChildren();
   $("history").replaceChildren();
@@ -140,6 +141,11 @@ function render() {
   $("cancel").hidden = !run || terminal.has(run.state);
   $("start").textContent = run ? "按面板条件重新规划" : "开始规划";
   renderReference();
+  for (const message of snapshot.messages.filter((item) => item.version === 0)) {
+    const block = element("div", undefined, "message");
+    block.append(element("strong", message.role === "user" ? "你" : "FestivalFit"), element("div", message.text));
+    $("history").append(block);
+  }
   if (!run) {
     $("activity").append(element("p", "选择日期后，进度与方案会显示在这里。"));
     return;
@@ -215,6 +221,38 @@ async function act(event, fn) {
   buttons.forEach((button) => { button.disabled = true; });
   try { await fn(); } catch (error) { showError(error); }
   finally { busy = false; buttons.forEach((button) => { button.disabled = false; }); }
+}
+function renderAgentInput() {
+  let form = $("agent-input");
+  const enabled = snapshot.mode === "gemini-offline";
+  if (form) { form.hidden = !enabled; return; }
+  if (!enabled) return;
+  document.querySelector(".intro p").textContent =
+    "Gemini 理解自然语言并调用规划工具；当前电影场次与路线仍为离线样例。模型处理时请稍候。";
+  form = element("form");
+  form.id = "agent-input";
+  const label = element("label", "用自然语言开始规划或修改条件");
+  const input = element("textarea");
+  input.rows = 3;
+  input.required = true;
+  input.maxLength = 6000;
+  input.placeholder = "例如：2026年12月5日看两部，40新元内，必看黑球，偏好悬疑。";
+  label.append(input);
+  const button = element("button", "发送给 Gemini", "primary");
+  const status = element("p", "", "muted");
+  status.setAttribute("role", "status");
+  form.append(label, button, status);
+  $("activity").before(form);
+  form.onsubmit = (event) => act(event, async () => {
+    status.textContent = "Gemini 正在理解要求并选择工具，请稍候……";
+    try {
+      const reply = await api("/" + sessionId + "/messages", {text: input.value, plan_id: selected});
+      if (reply.run) selected = null;
+      input.value = "";
+      await refresh();
+      if (reply.run) fillForm(snapshot.versions.at(-1));
+    } finally { status.textContent = ""; }
+  });
 }
 $("new").onclick = (event) => act(event, create);
 $("config").onsubmit = (event) => act(event, async () => {
