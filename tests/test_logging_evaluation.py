@@ -15,7 +15,7 @@ class LoggingEvaluationTests(unittest.TestCase):
             path = Path(directory) / "run.jsonl"
             logger = EventLogger(path, request_id="req-1", data_version="demo-1")
             logger.record("validation", status="ok", api_key="should-not-be-written")
-            payload = json.loads(path.read_text().strip())
+            payload = json.loads(path.read_text(encoding="utf-8").strip())
             self.assertEqual(payload["request_id"], "req-1")
             self.assertNotIn("api_key", payload)
 
@@ -39,7 +39,7 @@ class LoggingEvaluationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 with logger.timed("tool"):
                     raise ValueError("secret-from-remote")
-            text = path.read_text()
+            text = path.read_text(encoding="utf-8")
             self.assertNotIn("sensitive", text)
             self.assertNotIn("secret-from-remote", text)
             self.assertEqual(len(read_jsonl(path)), 2)
@@ -96,6 +96,6 @@ class LoggingEvaluationTests(unittest.TestCase):
     def test_bundled_evaluation_labels_are_reproducible(self):
         from festivalfit.evaluation import summarize
         root = Path(__file__).resolve().parent.parent / "data" / "evaluation"
-        rows = evaluate_cases(json.loads((root / "cases.json").read_text()), json.loads((root / "snapshot.json").read_text()))
+        rows = evaluate_cases(json.loads((root / "cases.json").read_text(encoding="utf-8")), json.loads((root / "snapshot.json").read_text(encoding="utf-8")))
         self.assertGreaterEqual(len(rows), 20)
         self.assertTrue(summarize(rows)["expectations_passed"], [row for row in rows if not row["valid_match"] or not row["reference_match"]])

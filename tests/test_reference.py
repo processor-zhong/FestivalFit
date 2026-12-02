@@ -114,7 +114,7 @@ class ReferenceSolverTests(unittest.TestCase):
         import json
         from pathlib import Path
         root = Path(__file__).resolve().parent.parent / "data" / "evaluation"
-        data = json.loads((root / "snapshot.json").read_text())
+        data = json.loads((root / "snapshot.json").read_text(encoding="utf-8"))
         result = enumerate_reference(constraints(), data)
         # Ten two-film combinations. Only F01+F09, F01+F11, F01+F12
         # include the required movie and satisfy overlap/transfer/budget.
