@@ -1,0 +1,199 @@
+{
+  "dataset": "FestivalFit offline retrieval fixture (synthetic)",
+  "note": "Synthetic sample for offline integration and tests. Titles, venues, times and prices are fictional. The same template is applied to every requested date.",
+  "venues": {
+    "A": {
+      "name": "影院 A（离线样例）",
+      "address": "离线样例 · Orchard 区（虚构地址）"
+    },
+    "B": {
+      "name": "影院 B（离线样例）",
+      "address": "离线样例 · Marina Bay 区（虚构地址）"
+    },
+    "C": {
+      "name": "影院 C（离线样例）",
+      "address": "离线样例 · Jurong East 区（虚构地址）"
+    }
+  },
+  "films": [
+    {
+      "id": "F01",
+      "title": "黑球",
+      "genre": "剧情",
+      "venue_id": "A",
+      "start": "17:30",
+      "end": "19:05",
+      "price_cents": 1800,
+      "availability_code": "available"
+    },
+    {
+      "id": "F02",
+      "title": "黑球",
+      "genre": "剧情",
+      "venue_id": "C",
+      "start": "13:00",
+      "end": "14:35",
+      "price_cents": 1800,
+      "availability_code": "available"
+    },
+    {
+      "id": "F03",
+      "title": "纸老虎",
+      "genre": "喜剧",
+      "venue_id": "A",
+      "start": "14:00",
+      "end": "15:30",
+      "price_cents": 1200,
+      "availability_code": "available"
+    },
+    {
+      "id": "F04",
+      "title": "信号消失",
+      "genre": "科幻",
+      "venue_id": "B",
+      "start": "15:10",
+      "end": "17:00",
+      "price_cents": 1600,
+      "availability_code": "selling_fast"
+    },
+    {
+      "id": "F05",
+      "title": "玻璃花园",
+      "genre": "悬疑",
+      "venue_id": "C",
+      "start": "16:00",
+      "end": "17:45",
+      "price_cents": 1700,
+      "availability_code": "available"
+    },
+    {
+      "id": "F06",
+      "title": "最后一班渡轮",
+      "genre": "剧情",
+      "venue_id": "B",
+      "start": "16:30",
+      "end": "18:10",
+      "price_cents": 1500,
+      "availability_code": "sold_out"
+    },
+    {
+      "id": "F07",
+      "title": "暗影回声",
+      "genre": "悬疑",
+      "venue_id": "B",
+      "start": "19:20",
+      "end": "21:00",
+      "price_cents": 2200,
+      "availability_code": "available"
+    },
+    {
+      "id": "F08",
+      "title": "最后一班渡轮",
+      "genre": "剧情",
+      "venue_id": "C",
+      "start": "18:30",
+      "end": "20:10",
+      "price_cents": 1500,
+      "availability_code": "sold_out"
+    },
+    {
+      "id": "F09",
+      "title": "午夜放映室",
+      "genre": "悬疑",
+      "venue_id": "B",
+      "start": "19:45",
+      "end": "21:25",
+      "price_cents": 2200,
+      "availability_code": "available"
+    },
+    {
+      "id": "F10",
+      "title": "静潮",
+      "genre": "纪录片",
+      "venue_id": "C",
+      "start": "19:10",
+      "end": "20:30",
+      "price_cents": 1200,
+      "availability_code": "available"
+    },
+    {
+      "id": "F11",
+      "title": "雨后的城市",
+      "genre": "剧情",
+      "venue_id": "A",
+      "start": "19:30",
+      "end": "21:10",
+      "price_cents": 1200,
+      "availability_code": "available"
+    },
+    {
+      "id": "F12",
+      "title": "失物招领",
+      "genre": "喜剧",
+      "venue_id": "A",
+      "start": "19:35",
+      "end": "21:15",
+      "price_cents": 1200,
+      "availability_code": "available"
+    },
+    {
+      "id": "F13",
+      "title": "午夜账本",
+      "genre": "犯罪",
+      "venue_id": "A",
+      "start": "21:30",
+      "end": "23:35",
+      "price_cents": 1900,
+      "availability_code": "available"
+    },
+    {
+      "id": "F14",
+      "title": "黑球（导演剪辑版）",
+      "genre": "剧情",
+      "venue_id": "B",
+      "start": "20:30",
+      "end": "22:35",
+      "price_cents": 2000,
+      "availability_code": "available"
+    }
+  ],
+  "routes": [
+    {
+      "from": "A",
+      "to": "B",
+      "minutes": 25
+    },
+    {
+      "from": "B",
+      "to": "A",
+      "minutes": 20
+    },
+    {
+      "from": "A",
+      "to": "C",
+      "minutes": 40
+    },
+    {
+      "from": "C",
+      "to": "A",
+      "minutes": 45
+    },
+    {
+      "from": "B",
+      "to": "C",
+      "minutes": 50
+    }
+  ],
+  "known_test_features": {
+    "handbook_transfer_checks": "F01 (A, ends 19:05) -> F07 (B, 19:20): gap 15 vs 25+10 = 20 short; F01 -> F09 (B, 19:45): gap 40, margin 5",
+    "sold_out": [
+      "F06",
+      "F08"
+    ],
+    "unknown_route": [
+      "C",
+      "B"
+    ],
+    "ambiguous_title": "'黑球' also partially matches '黑球（导演剪辑版）' (F14)"
+  }
+}
