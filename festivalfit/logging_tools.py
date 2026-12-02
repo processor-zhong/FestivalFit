@@ -13,10 +13,11 @@ from time import perf_counter
 _FIELDS = {"status", "error_codes", "screening_ids", "replacement_count", "search_complete",
            "searched_count", "feasible_count", "unknown_count", "elapsed_ms", "calls",
            "tokens", "cost_sgd", "revision_count", "case_id", "valid", "indeterminate",
-           "reference_status", "error_type", "ranking_complete", "source", "min_replacements"}
+           "reference_status", "error_type", "ranking_complete", "source", "min_replacements",
+           "input_tokens", "output_tokens", "cost_usd", "usage_complete"}
 _WRITE_LOCK = Lock()
 _LIST_FIELDS = {"error_codes", "screening_ids"}
-_BOOL_FIELDS = {"search_complete", "ranking_complete", "valid", "indeterminate"}
+_BOOL_FIELDS = {"search_complete", "ranking_complete", "valid", "indeterminate", "usage_complete"}
 _TEXT_FIELDS = {"status", "case_id", "reference_status", "error_type", "source"}
 
 

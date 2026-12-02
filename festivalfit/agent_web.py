@@ -10,6 +10,8 @@ import os
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
+from time import perf_counter
+from uuid import uuid4
 
 from .api import handler_for
 from .contracts import FIELDS, Clarification, InputError, normalize
@@ -17,6 +19,8 @@ from .orchestrator import Orchestrator
 from .planning import FestivalPlanning
 from .retrieval import FestivalRetrieval
 from .storage import Store
+from .logging_tools import EventLogger
+from .telemetry import ModelUsage
 
 
 def validate_instruction(value):
@@ -148,22 +152,32 @@ async def _agent_decision(text, snapshot, plan_id):
         "online_sources": snapshot.get("online_sources", []),
         "online_routes_configured": snapshot.get("online_routes_configured", False),
     }
-    async for _ in runner.run_async(
+    usage = ModelUsage()
+    async for event in runner.run_async(
         user_id="web_user", session_id=session.id,
         new_message=types.Content(role="user", parts=[types.Part(
             text=json.dumps(context, ensure_ascii=False))]),
         run_config=RunConfig(max_llm_calls=3),
     ):
-        pass
+        usage.observe(event)
     if not actions:
         raise Clarification("模型没有返回有效工具操作，请补充或重新表述要求。")
-    return actions[0]
+    return {**actions[0], "_telemetry": usage.summary()}
 
 
 class AgentOrchestrator(Orchestrator):
-    def __init__(self, *args, decision=agent_decision, **kwargs):
+    def __init__(self, *args, decision=agent_decision, metrics_path=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.decision = decision
+        self.metrics_path = metrics_path
+
+    def _metric(self, request_id, stage, **fields):
+        if self.metrics_path is not None:
+            try:
+                EventLogger(self.metrics_path, request_id=request_id).record(stage, **fields)
+            except OSError:
+                # A missing/unwritable metrics file must not invalidate a plan.
+                pass
 
     def create(self):
         created = super().create()
@@ -178,7 +192,15 @@ class AgentOrchestrator(Orchestrator):
         return created
 
     def _adapter(self, session, run, state, label, function):
-        result = super()._adapter(session, run, state, label, function)
+        started = perf_counter()
+        try:
+            result = super()._adapter(session, run, state, label, function)
+        except Exception as exc:
+            self._metric(run["id"], state.lower(), status="failed", error_type=type(exc).__name__,
+                         elapsed_ms=round((perf_counter() - started) * 1000, 3), source=self.mode)
+            raise
+        self._metric(run["id"], state.lower(), status=(result.get("status", "ok") if isinstance(result, dict) else "invalid"),
+                     elapsed_ms=round((perf_counter() - started) * 1000, 3), source=self.mode)
         if self.mode != "gemini-live":
             return result
         with self.changed:
@@ -216,12 +238,26 @@ class AgentOrchestrator(Orchestrator):
             current = self._session(session_id)
             if plan_id and not any(p["id"] == plan_id for r in current["runs"] for p in r["plans"]):
                 raise InputError("找不到引用方案，请重新选择。")
+        model_started = perf_counter()
+        model_status = "ok"
         try:
             action = self.decision(text, snapshot, plan_id)
         except Clarification as exc:
             action = {"kind": "ask", "text": str(exc)}
         except Exception:
+            model_status = "failed"
             action = {"kind": "ask", "text": "模型请求失败或超时，请稍后重试；也可使用左侧表单。"}
+        if not isinstance(action, dict):
+            model_status = "invalid"
+            action = {"kind": "ask", "text": "模型返回格式无效，请重试或使用条件面板。"}
+        observed = action.get("_telemetry", {})
+        observed = observed if isinstance(observed, dict) else {}
+        metrics = {key: observed.get(key) for key in
+                   ("calls", "tokens", "input_tokens", "output_tokens", "usage_complete")}
+        metrics.update(status=model_status, elapsed_ms=round((perf_counter() - model_started) * 1000, 3),
+                       cost_usd=None, cost_sgd=None, source=os.getenv("GEMINI_MODEL", "unconfigured"))
+        model_request_id = uuid4().hex
+        self._metric(model_request_id, "model", **metrics)
         with self.changed:
             session = self._session(session_id)
             if session != snapshot:
@@ -253,6 +289,9 @@ class AgentOrchestrator(Orchestrator):
             except (InputError, Clarification, KeyError, TypeError, ValueError):
                 response = {"text": "当前要求无法执行：请检查日期、条件或明确引用一个方案后重试。"}
             version = old_version or len(session["versions"])
+            if response.get("run"):
+                actual_run = self._run(session, response["run"]["id"])
+                actual_run["model_metrics"] = {**metrics, "request_id": model_request_id}
             session["messages"].append({"role": "user", "text": text,
                                         "plan_id": plan_id, "version": version})
             if "text" in response:
@@ -272,6 +311,7 @@ def main():
     parser.add_argument("--live", action="store_true", help="读取Filmhouse官网，不使用固定场次或路线")
     parser.add_argument("--shaw", action="store_true", help="同时查询Shaw Paya Lebar Quarter普通数字2D厅")
     parser.add_argument("--onemap", action="store_true", help="使用本地OneMap凭据补查跨影院路线")
+    parser.add_argument("--metrics", default="outputs/runtime_metrics.jsonl", help="仅记录耗时和用量元数据，不记录提示词/密钥")
     args = parser.parse_args()
     if (args.shaw or args.onemap) and not args.live:
         parser.error("--shaw和--onemap需要同时启用--live。")
@@ -295,6 +335,7 @@ def main():
     store = Store(args.db or ("festivalfit-multi.sqlite3" if args.shaw else
                   "festivalfit-live.sqlite3" if args.live else "festivalfit-agent.sqlite3"))
     service = AgentOrchestrator(store, retrieval, FestivalPlanning(), mode=mode,
+                               metrics_path=args.metrics,
                                timeout=150 if args.shaw else 90 if args.live else 10,
                                retries=0 if args.live else 1)
     try:
