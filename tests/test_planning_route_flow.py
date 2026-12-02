@@ -93,13 +93,28 @@ class PlanningRouteFlowTests(unittest.TestCase):
             context, supplemented, progress=messages.append
         )
 
-        # 路线已补齐，不应重复请求。
-        self.assertEqual(second["status"], "NO_PLAN_FOUND")
+        # 路线补齐后，D 校验通过，交付有效方案。
+        self.assertEqual(second["status"], "PLAN_READY")
         self.assertNotIn("needs", second)
-        self.assertIn("尚未接入最终校验", second["message"])
+        self.assertEqual(
+            second["request_version"],
+            context.request_version,
+        )
+        self.assertEqual(second["data_version"], supplemented["version"])
 
-        # 不能在缺少真实校验器时宣称方案已验证。
-        self.assertNotIn("plans", second)
+        plan = second["plans"][0]
+
+        self.assertEqual(plan["screening_ids"], ["F01", "F09"])
+        self.assertTrue(plan["verified"])
+        self.assertEqual(plan["total_price_cents"], 4000)
+        self.assertTrue(plan["validation"]["valid"])
+        self.assertFalse(plan["validation"]["indeterminate"])
+
+        transfer = plan["transfers"][0]
+
+        self.assertEqual(transfer["minutes"], 25)
+        self.assertEqual(transfer["buffer_minutes"], 10)
+        self.assertEqual(transfer["margin_minutes"], 5)
 
 
 if __name__ == "__main__":
