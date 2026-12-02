@@ -91,10 +91,11 @@ function planCard(plan) {
       row.append(poster);
     } else row.append(placeholder);
     const info = element("div");
-    const detail = [film.date, film.start + "–" + film.end, film.venue, film.address,
+    const detail = [film.date, film.start + "–" + film.end + (film.end_time_basis ? "（预计）" : ""), film.venue, film.hall, film.address,
       Number.isInteger(film.price_cents) ? money(film.price_cents) : "票价未知",
       film.availability || "库存未确认"].filter(Boolean).join(" · ");
     info.append(element("strong", film.title + (film.genre ? " · " + film.genre : "")), element("div", detail, "muted"));
+    if (film.end_time_basis) info.append(element("div", film.end_time_basis, "muted"));
     const link = safeUrl(film.source_url);
     if (link) {
       const anchor = element("a", "场次来源");
@@ -251,9 +252,12 @@ function renderAgentInput() {
   const enabled = ["gemini-offline", "gemini-live"].includes(snapshot.mode);
   const live = snapshot.mode === "gemini-live";
   if (enabled) {
-    document.querySelector("header span").textContent = live ? "新加坡 · Filmhouse 在线查询" : "新加坡 · 离线联调";
+    const multi = snapshot.online_sources?.includes("shaw-plq-live");
+    document.querySelector("header span").textContent = live ? (multi ? "新加坡 · Filmhouse + Shaw PLQ 在线查询" : "新加坡 · Filmhouse 在线查询") : "新加坡 · 离线联调";
     document.querySelector(".intro p").textContent = live
-      ? "Gemini 调用 Filmhouse 官网查询；仅覆盖 Golden Mile Tower。票价按普通 Standard 票，不含另收在线交易费；库存是查询时状态，未锁座。"
+      ? (multi ? "在线查询 Filmhouse Golden Mile Tower 和 Shaw PLQ 普通数字2D厅。" : "在线查询 Filmhouse Golden Mile Tower。")
+        + "普通成人票，不含另收在线交易费；库存是查询时状态，未锁座。散场时间为估计。"
+        + (multi ? (snapshot.online_routes_configured ? "已配置OneMap，跨影院路线按实际补查结果校验。" : "未配置OneMap：可查询两家影院，但不能交付跨影院组合。") : "")
       : "Gemini 理解自然语言并调用规划工具；当前电影场次与路线仍为离线样例。";
   }
   if (form) { form.hidden = !enabled; return; }

@@ -25,6 +25,11 @@ def prepare_validation_snapshot(data):
     # B 的 route_details 正好包含这些信息。
     route_details = snapshot.get("route_details", {})
 
+    if snapshot.get("route_history"):
+        snapshot["routes"] = [dict(detail) for detail in snapshot["route_history"]
+                              if detail.get("status") == "ok"]
+        return snapshot
+
     if route_details:
         routes = []
 

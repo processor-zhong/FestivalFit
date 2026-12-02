@@ -136,6 +136,7 @@ class FestivalRetrieval:
         if previous is None:
             return self._initial(request)
         snapshot = {**previous, "routes": dict(previous.get("routes", {})),
+                    "route_history": [dict(r) for r in previous.get("route_history", [])],
                     "route_details": dict(previous.get("route_details", {})),
                     "screenings": dict(previous.get("screenings", {})),
                     "warnings": list(previous.get("warnings", [])),
@@ -301,6 +302,11 @@ class FestivalRetrieval:
         if record["status"] == "ok":
             snapshot["routes"][key] = record["minutes"]
         snapshot["route_details"][key] = record
+        history = snapshot.setdefault("route_history", [])
+        signature = (src, dst, mode, depart_at)
+        history[:] = [r for r in history if (r.get("from"), r.get("to"),
+                      r.get("mode"), r.get("depart_at")) != signature]
+        history.append(dict(record))
         return {"need": need, "status": record["status"], "key": key}
 
     def _refresh(self, snapshot: dict, need: dict) -> dict:

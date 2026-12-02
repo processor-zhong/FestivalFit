@@ -215,10 +215,14 @@ class OneMapOffline(unittest.TestCase):
 
     def test_transit_minutes_and_cache(self):
         seen = []
-        om = OneMapRoutes(token="t", opener=self.fake([{"plan": {"itineraries": [{"duration": 1490}]}}], seen))
+        om = OneMapRoutes(token="t", opener=self.fake([
+            {"plan": {"itineraries": [{"duration": 1490}]}},
+            {"plan": {"itineraries": [{"duration": 1801}]}},
+        ], seen))
         self.assertEqual(om.lookup("A", "B", "2026-12-05T19:05:00+08:00", "transit", venues=self.VENUES), 25)
-        self.assertEqual(om.lookup("A", "B", "2026-12-05T19:20:00+08:00", "transit", venues=self.VENUES), 25)
-        self.assertEqual(len(seen), 1)
+        self.assertEqual(om.lookup("A", "B", "2026-12-05T19:05:00+08:00", "transit", venues=self.VENUES), 25)
+        self.assertEqual(om.lookup("A", "B", "2026-12-05T19:20:00+08:00", "transit", venues=self.VENUES), 31)
+        self.assertEqual(len(seen), 2)
         self.assertIn("routeType=pt", seen[0])
 
     def test_http_error_is_retryable(self):

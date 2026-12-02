@@ -122,7 +122,7 @@ async def _agent_decision(text, snapshot, plan_id):
         model=os.environ["GEMINI_MODEL"],
         instruction=(INSTRUCTION.replace(
             "当前场次和路线都是离线固定样例，不是实时数据。",
-            "当前是Filmhouse官网在线检索，仅覆盖Golden Mile Tower。不要使用离线影片样例。"
+            "当前是官网在线检索，覆盖范围以上下文online_sources为准。不要使用离线影片样例。"
             "片名使用来源原名，不能擅自将中文片名替换成另一部影片；没有精确匹配时说明。"
             "实时表示查询时网页所示信息，不保证库存或到场时长。")
             if snapshot.get("mode") == "gemini-live" else INSTRUCTION),
@@ -145,6 +145,8 @@ async def _agent_decision(text, snapshot, plan_id):
                    "screening_ids": p["screening_ids"]}
                   for r in snapshot["runs"][-3:] for p in r["plans"]],
         "user_text": text,
+        "online_sources": snapshot.get("online_sources", []),
+        "online_routes_configured": snapshot.get("online_routes_configured", False),
     }
     async for _ in runner.run_async(
         user_id="web_user", session_id=session.id,
@@ -163,6 +165,18 @@ class AgentOrchestrator(Orchestrator):
         super().__init__(*args, **kwargs)
         self.decision = decision
 
+    def create(self):
+        created = super().create()
+        if self.mode == "gemini-live":
+            with self.changed:
+                session = self._session(created["id"])
+                session["online_sources"] = [s.name for s in self.retrieval.sources]
+                session["online_routes_configured"] = any(
+                    getattr(r, "configured", False) for r in self.retrieval.route_providers)
+                self.store.save(session)
+                return deepcopy(session)
+        return created
+
     def _adapter(self, session, run, state, label, function):
         result = super()._adapter(session, run, state, label, function)
         if self.mode != "gemini-live":
@@ -178,7 +192,11 @@ class AgentOrchestrator(Orchestrator):
                     "total_count": len(records),
                 }
                 self._event(session, run, state,
-                    f"Filmhouse 在线检索返回 {len(records)} 个筛选后场次；票价和库存未知时不作为已验证方案。")
+                    f"官网在线检索返回 {len(records)} 个筛选后场次；票价和库存未知时不作为已验证方案。")
+                if any(n.get("status") in {"no_provider", "not_found", "error"}
+                       for n in result.get("needs_log", [])):
+                    self._event(session, run, state,
+                        "部分跨影院路线未能确认；相关跨影院组合不会标为已验证，同影院候选仍继续校验。")
             elif state == "PLANNING" and isinstance(result, dict):
                 retrieved = run.get("retrieval", {})
                 if result.get("status") == "PLAN_READY":
@@ -252,19 +270,37 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--db")
     parser.add_argument("--live", action="store_true", help="读取Filmhouse官网，不使用固定场次或路线")
+    parser.add_argument("--shaw", action="store_true", help="同时查询Shaw Paya Lebar Quarter普通数字2D厅")
+    parser.add_argument("--onemap", action="store_true", help="使用本地OneMap凭据补查跨影院路线")
     args = parser.parse_args()
+    if (args.shaw or args.onemap) and not args.live:
+        parser.error("--shaw和--onemap需要同时启用--live。")
     if args.live:
         from .retrieval.filmhouse import FilmhouseSource
-        retrieval = FestivalRetrieval(sources=[FilmhouseSource(max_bookings=12)], routes=[])
+        sources = [FilmhouseSource(max_bookings=12)]
+        routes = []
+        if args.shaw:
+            from .retrieval.shaw import ShawPLQSource
+            sources.append(ShawPLQSource())
+        if args.onemap:
+            from .retrieval.onemap import OneMapRoutes
+            route_provider = OneMapRoutes()
+            if not route_provider.configured:
+                parser.error("请先在本地.env配置ONEMAP_TOKEN，或ONEMAP_EMAIL和ONEMAP_PASSWORD。")
+            routes.append(route_provider)
+        retrieval = FestivalRetrieval(sources=sources, routes=routes, max_days=3 if args.shaw else 7)
     else:
         retrieval = FestivalRetrieval()
     mode = "gemini-live" if args.live else "gemini-offline"
-    store = Store(args.db or ("festivalfit-live.sqlite3" if args.live else "festivalfit-agent.sqlite3"))
+    store = Store(args.db or ("festivalfit-multi.sqlite3" if args.shaw else
+                  "festivalfit-live.sqlite3" if args.live else "festivalfit-agent.sqlite3"))
     service = AgentOrchestrator(store, retrieval, FestivalPlanning(), mode=mode,
-                               timeout=90 if args.live else 10, retries=0 if args.live else 1)
+                               timeout=150 if args.shaw else 90 if args.live else 10,
+                               retries=0 if args.live else 1)
     try:
         with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(service)) as server:
-            print(f"Gemini + {'Filmhouse在线数据' if args.live else '离线数据'}：http://127.0.0.1:{args.port}", flush=True)
+            label = "Filmhouse + Shaw PLQ 在线数据" if args.shaw else "Filmhouse在线数据" if args.live else "离线数据"
+            print(f"Gemini + {label}：http://127.0.0.1:{args.port}", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass

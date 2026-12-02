@@ -21,6 +21,8 @@ from __future__ import annotations
 import json
 import os
 import time
+import math
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -83,13 +85,19 @@ class OneMapRoutes:
         v = venues.get(venue_id) or {}
         if v.get("lat") is not None and v.get("lon") is not None:
             return float(v["lat"]), float(v["lon"])
-        query = v.get("postal_code") or v.get("address")
+        query = v.get("postal_code")
+        if not query:
+            address = v.get("address") or ""
+            # Unit/floor information often makes an otherwise valid Singapore
+            # address return zero results. Prefer its explicit trailing postcode.
+            postal = re.search(r"\b(\d{6})\s*$", address)
+            query = postal[1] if postal else address
         if not query:
             return None
         if query not in self._geo_cache:
             url = f"{BASE}/api/common/elastic/search?" + urllib.parse.urlencode(
                 {"searchVal": query, "returnGeom": "Y", "getAddrDetails": "Y", "pageNum": 1})
-            results = self._get_json(url).get("results") or []
+            results = self._get_json(url, {"Authorization": self._auth()}).get("results") or []
             if not results:
                 return None
             self._geo_cache[query] = (float(results[0]["LATITUDE"]), float(results[0]["LONGITUDE"]))
@@ -105,11 +113,18 @@ class OneMapRoutes:
         start, end = self._coords(from_venue, venues), self._coords(to_venue, venues)
         if start is None or end is None:
             return None
-        route_type = ROUTE_TYPES.get(mode, "pt")
+        if mode not in ROUTE_TYPES:
+            return None
+        route_type = ROUTE_TYPES[mode]
         when = datetime.fromisoformat(depart_at) if depart_at else datetime.now()
-        cache_key = (from_venue, to_venue, route_type, when.strftime("%Y-%m-%dT%H"))
+        if when.tzinfo is not None:
+            from datetime import timedelta, timezone
+            when = when.astimezone(timezone(timedelta(hours=8)))
+        cache_key = (from_venue, to_venue, route_type, start, end, when.isoformat())
         if cache_key in self._route_cache:
-            return self._route_cache[cache_key]
+            minutes, saved_at = self._route_cache[cache_key]
+            if time.time() - saved_at < 300:
+                return minutes
         params = {"start": f"{start[0]},{start[1]}", "end": f"{end[0]},{end[1]}", "routeType": route_type}
         if route_type == "pt":
             params.update({"date": when.strftime("%m-%d-%Y"), "time": when.strftime("%H:%M:%S"),
@@ -123,8 +138,8 @@ class OneMapRoutes:
                 seconds = itineraries[0].get("duration")
         else:
             seconds = (data.get("route_summary") or {}).get("total_time")
-        if seconds is None:
+        if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
             return None
-        minutes = max(1, round(float(seconds) / 60))
-        self._route_cache[cache_key] = minutes
+        minutes = max(1, math.ceil(seconds / 60))
+        self._route_cache[cache_key] = (minutes, time.time())
         return minutes

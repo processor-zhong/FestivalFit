@@ -63,6 +63,12 @@ def collect_route_needs(request, combinations, data):
             )
 
             detail = details.get(key, {})
+            for historical in data.get("route_history", []):
+                if (historical.get("from") == source and historical.get("to") == destination
+                        and historical.get("mode") == mode
+                        and historical.get("depart_at") == end_at.isoformat()):
+                    detail = historical
+                    break
 
             # B 当前按影院对和交通方式保存路线。
             if key in routes:
